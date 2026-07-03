@@ -1,0 +1,489 @@
+// SQLite schema for local-first offline operation.
+// This is identical in structure to schema.prisma (MySQL)
+// but uses sqlite as the provider.
+// Generated client goes to src/generated/prisma-sqlite/
+
+generator clientSqlite {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma-sqlite"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("LOCAL_DATABASE_URL")
+}
+
+model Company {
+  id           String        @id @default(uuid())
+  name         String        @unique
+  code         String        @unique
+  contact      String
+  active       Boolean       @default(true)
+
+  budget       Float         @default(0)
+  stockValue   Float         @default(0)
+  claimsValue  Float         @default(0)
+
+  supplierBalance Float      @default(0)
+  supplierLedgers SupplierLedger[]
+  products        Product[]
+
+  expensePercentage Float    @default(0)
+
+  enableKgIncentive Boolean  @default(false)
+  gtRate            Float    @default(0.30)
+  wsRate            Float    @default(0.15)
+
+  orderBookers       OrderBooker[]
+  bankAccounts       BankAccount[]
+  inUseCashLedger    InUseCashLedger?
+  budgetTransactions BudgetCashTransaction[]
+  bulkSettlements    BulkSettlementRecord[]
+  dailySheets        DailySheet[]
+  individualExpenses CompanyIndividualExpense[]
+  roiSummaries       CompanyRoiSummary[]
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model OrderBooker {
+  id            String       @id @default(uuid())
+  name          String
+  companyId     String
+  company       Company      @relation(fields: [companyId], references: [id])
+
+  cashOnHand    Float        @default(0)
+  creditBalance Float        @default(0)
+  creditLimit   Float        @default(0)
+
+  designation   String       @default("OB ENG")
+  baseSalary    Float        @default(0)
+
+  attendance    AttendanceRecord[]
+  salaryAdvances SalaryAdvance[]
+  monthlySalaries MonthlySalary[]
+
+  dailySheets   DailySheet[]
+  bankTransactions BankTransaction[]
+  salesLedgers  BookerSalesLedger[]
+  productSales  ProductSale[]
+  companyBookerSalaries CompanyBookerSalary[]
+
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model AttendanceRecord {
+  id          String      @id @default(uuid())
+  bookerId    String
+  orderBooker OrderBooker @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+  date        DateTime
+  shifts      Float       @default(1)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([bookerId, date])
+}
+
+model SalaryAdvance {
+  id          String      @id @default(uuid())
+  bookerId    String
+  orderBooker OrderBooker @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+  date        DateTime
+  amount      Float
+  reason      String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model MonthlySalary {
+  id          String      @id @default(uuid())
+  bookerId    String
+  orderBooker OrderBooker @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+  month       String
+  baseSalary  Float
+
+  @@unique([bookerId, month])
+}
+
+model BankAccount {
+  id               String        @id @default(uuid())
+  name             String
+  balance          Float         @default(0)
+  isAssetFinancing Boolean       @default(false)
+
+  companyId        String?
+  company          Company?      @relation(fields: [companyId], references: [id])
+
+  transactions  BankTransaction[]
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model InUseCashLedger {
+  id           String        @id @default(uuid())
+  balance      Float         @default(0)
+
+  companyId    String        @unique
+  company      Company       @relation(fields: [companyId], references: [id])
+
+  updatedAt    DateTime      @updatedAt
+}
+
+model DailySheet {
+  id             String            @id @default(uuid())
+
+  bookerId       String?
+  orderBooker    OrderBooker?      @relation(fields: [bookerId], references: [id])
+  externalSource String?
+
+  companyId      String?
+  company        Company?          @relation(fields: [companyId], references: [id])
+
+  date           DateTime          @default(now())
+  totalCash      Float
+  previousAmount Float             @default(0)
+  cashDeposit    Float             @default(0)
+  inUseAmount    Float             @default(0)
+  inUseName      String?
+
+  transactions   BankTransaction[]
+  cashBreakdown  CashBreakdown?
+
+  createdAt      DateTime          @default(now())
+}
+
+model CashBreakdown {
+  id           String     @id @default(uuid())
+  dailySheetId String     @unique
+  dailySheet   DailySheet @relation(fields: [dailySheetId], references: [id], onDelete: Cascade)
+
+  note5000     Int        @default(0)
+  note1000     Int        @default(0)
+  note500      Int        @default(0)
+  note100      Int        @default(0)
+  note50       Int        @default(0)
+  note20       Int        @default(0)
+  note10       Int        @default(0)
+  coins        Int        @default(0)
+
+  takenNote5000 Int       @default(0)
+  takenNote1000 Int       @default(0)
+  takenNote500  Int       @default(0)
+  takenNote100  Int       @default(0)
+  takenNote50   Int       @default(0)
+  takenNote20   Int       @default(0)
+  takenNote10   Int       @default(0)
+  takenReason   String?
+}
+
+model BulkSettlementRecord {
+  id           String   @id @default(uuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  date         DateTime
+
+  takenNote5000 Int      @default(0)
+  takenNote1000 Int      @default(0)
+  takenNote500  Int      @default(0)
+  takenNote100  Int      @default(0)
+  takenNote50   Int      @default(0)
+  takenNote20   Int      @default(0)
+  takenNote10   Int      @default(0)
+  takenReason   String?
+
+  createdAt    DateTime @default(now())
+
+  @@unique([companyId, date])
+}
+
+model BankTransaction {
+  id              String        @id @default(uuid())
+  bankAccountId   String
+  bankAccount     BankAccount   @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+
+  date            DateTime
+
+  type            String
+  source          String        @default("MANUAL")
+  amount          Float
+
+  bookerId        String?
+  orderBooker     OrderBooker?  @relation(fields: [bookerId], references: [id])
+  dailySheetId    String?
+  dailySheet      DailySheet?   @relation(fields: [dailySheetId], references: [id], onDelete: Cascade)
+
+  description     String?
+
+  status          String        @default("PENDING")
+  isVerified      Boolean       @default(false)
+  verifiedAt      DateTime?
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model BudgetCashTransaction {
+  id          String      @id @default(uuid())
+  companyId   String
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  date        DateTime
+  type        String
+  source      String
+  amount      Float
+  description String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model BookerSalesLedger {
+  id              String       @id @default(uuid())
+  bookerId        String
+  orderBooker     OrderBooker  @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+
+  date            DateTime     @default(now())
+  totalSale       Float
+  creditAmount    Float
+  receivedAmount  Float
+  balanceAfter    Float
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+}
+
+model SupplierLedger {
+  id              String       @id @default(uuid())
+  companyId       String
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  date            DateTime     @default(now())
+  description     String
+  invoiceAmount   Float        @default(0)
+  paymentAmount   Float        @default(0)
+  balanceAfter    Float
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+}
+
+model Product {
+  id          String        @id @default(uuid())
+  companyId   String
+  company     Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+
+  price       Float         @default(0)
+  stockCount  Int           @default(0)
+  expiredCount Int          @default(0)
+
+  sales             ProductSale[]
+  stockTransactions StockTransaction[]
+  claimTransactions ClaimTransaction[]
+
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model ProductSale {
+  id          String       @id @default(uuid())
+  bookerId    String
+  orderBooker OrderBooker  @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  date        DateTime     @default(now())
+  quantity    Int          @default(0)
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model StockTransaction {
+  id          String    @id @default(uuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  date        DateTime  @default(now())
+  type        String
+  quantity    Int
+  description String?
+
+  createdAt   DateTime  @default(now())
+}
+
+model ClaimTransaction {
+  id          String    @id @default(uuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  date        DateTime  @default(now())
+  type        String
+  quantity    Int
+  description String?
+
+  createdAt   DateTime  @default(now())
+}
+
+model ReserveEb {
+  id      String @id @default(uuid())
+  balance Float  @default(0)
+
+  transactions ReserveEbTransaction[]
+}
+
+model ReserveEbTransaction {
+  id          String      @id @default(uuid())
+  reserveId   String
+  reserve     ReserveEb   @relation(fields: [reserveId], references: [id], onDelete: Cascade)
+
+  date        DateTime    @default(now())
+  type        String
+  source      String
+  amount      Float
+  balanceAfter Float
+
+  createdAt   DateTime    @default(now())
+}
+
+model Vehicle {
+  id           String        @id @default(uuid())
+  name         String        @unique
+  fixedExpense Float         @default(0)
+
+  yearlyToken   Float        @default(0)
+  yearlyPasing  Float        @default(0)
+  yearlyPermit  Float        @default(0)
+  yearlySticker Float        @default(0)
+
+  monthlyExpenses VehicleMonthlyExpense[]
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model VehicleMonthlyExpense {
+  id           String        @id @default(uuid())
+  vehicleId    String
+  vehicle      Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  month        String
+
+  petrolDiesel Float         @default(0)
+  gas          Float         @default(0)
+  maintenance  Float         @default(0)
+  parts        Float         @default(0)
+  oil          Float         @default(0)
+  challan      Float         @default(0)
+  wash         Float         @default(0)
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([vehicleId, month])
+}
+
+model DistributionExpense {
+  id          String   @id @default(uuid())
+  date        DateTime @default(now())
+  description String
+  amount      Float
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model DistributionExpenseDefault {
+  id          String   @id @default(uuid())
+  description String   @unique
+  amount      Float    @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model CompanyIndividualExpense {
+  id          String   @id @default(uuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  month       String
+  description String
+  amount      Float    @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, month, description])
+}
+
+model CompanyBookerSalary {
+  id           String      @id @default(uuid())
+  bookerId     String
+  orderBooker  OrderBooker @relation(fields: [bookerId], references: [id], onDelete: Cascade)
+  month        String
+  ledgerPage   String      @default("")
+  fixedSalary  Float       @default(0)
+  attendance   Float       @default(0)
+  netSalary       Float    @default(0)
+  creditAmount    Float    @default(0)
+  gtKg            Float    @default(0)
+  wsKg            Float    @default(0)
+  companyIncentive Float   @default(0)
+  mobileAllowance Float    @default(0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([bookerId, month])
+}
+
+model CompanyRoiSummary {
+  id           String   @id @default(uuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  month        String
+  tradeValue   Float    @default(0)
+  invoiceValue Float    @default(0)
+  passOn       Float    @default(0)
+  investment   Float    @default(0)
+
+  supportItems CompanySupportItem[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([companyId, month])
+}
+
+model CompanySupportItem {
+  id           String            @id @default(uuid())
+  roiSummaryId String
+  roiSummary   CompanyRoiSummary @relation(fields: [roiSummaryId], references: [id], onDelete: Cascade)
+  head         String
+  qty          Float             @default(1)
+  rate         Float             @default(0)
+  amount       Float             @default(0)
+
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String   @default("OPERATIONS_MANAGER")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Sync tracking table — local only, not synced to cloud
+model SyncLog {
+  id          String   @id @default(uuid())
+  syncedAt    DateTime @default(now())
+  status      String   // 'SUCCESS' | 'FAILED' | 'PARTIAL'
+  rowsSynced  Int      @default(0)
+  errorMsg    String?
+}
